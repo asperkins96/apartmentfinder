@@ -1,0 +1,108 @@
+Metadata-Version: 2.4
+Name: apartmentfinder
+Version: 0.1.0
+Summary: Automated apartment listing pipeline for NYC neighborhoods
+Requires-Python: >=3.11
+Description-Content-Type: text/markdown
+Requires-Dist: beautifulsoup4>=4.12.3
+Requires-Dist: email-validator>=2.2.0
+Requires-Dist: pydantic>=2.9.2
+Requires-Dist: pydantic-settings>=2.5.2
+Requires-Dist: python-dateutil>=2.9.0.post0
+Requires-Dist: rapidfuzz>=3.10.0
+Requires-Dist: requests>=2.32.3
+Requires-Dist: sqlalchemy>=2.0.35
+Requires-Dist: typer>=0.12.5
+Provides-Extra: photos
+Requires-Dist: playwright>=1.48.0; extra == "photos"
+
+# apartmentfinder
+
+Automated apartment-search pipeline for NYC neighborhoods (Bed-Stuy, Bushwick, Crown Heights, Fort Greene, PLG, Astoria) with:
+
+- email alert ingestion (`.eml` files or optional IMAP pull)
+- listing parser (rent, beds/baths, URL, image links)
+- in-unit washer/dryer verifier (text heuristic)
+- nearest-subway distance scoring
+- duplicate detection
+- ranked digest output
+- optional Playwright photo harvesting for shortlisted listings
+
+## 1) Setup
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .
+cp .env.example .env
+```
+
+Optional photo automation:
+
+```bash
+pip install -e '.[photos]'
+playwright install chromium
+```
+
+## 2) Feed listing emails
+
+Put alert emails as `.eml` files in `data/inbox/`.
+
+- Gmail tip: create a filter for StreetEasy/Zillow/RentHop/Realtor alerts, then auto-forward to a mailbox you can export.
+- Optional direct pull: configure IMAP settings in `.env` and run `pull-imap`.
+
+## 3) Run pipeline
+
+```bash
+apartmentfinder init-db
+apartmentfinder load-stations --reset
+apartmentfinder ingest-dir --path data/inbox
+apartmentfinder process
+apartmentfinder digest
+```
+
+Or one command:
+
+```bash
+apartmentfinder run-all
+```
+
+Digest is written to `data/digest.md`.
+
+## 4) On-demand photo harvesting (optional)
+
+```bash
+apartmentfinder harvest-photos --listing-id 12 --max-images 12
+```
+
+Use this only for shortlisted listings to stay low-volume and ToS-aware.
+
+## 5) Data model highlights
+
+- `listings`: normalized listing records, score, discard flags
+- `listing_images`: linked image URLs
+- `stations`: subway coordinates used for nearest-distance score
+
+## 6) Scoring defaults
+
+- neighborhood match: +20
+- bedrooms >= 2: +25 (otherwise rejected)
+- in-unit W/D true: +30 (false rejects)
+- walk to train <= 0.5 miles: +20
+- rent heuristic bonus/penalty: +/-10
+
+Adjust in `src/apartmentfinder/agents/scorer.py` and `.env`.
+
+## 7) Recommended automation
+
+Run every 10 minutes via cron:
+
+```bash
+*/10 * * * * cd /Users/andrew/Documents/Development/apartmentfinder && . .venv/bin/activate && apartmentfinder run-all
+```
+
+## 8) Notes
+
+- Geocoding uses OpenStreetMap Nominatim. Respect usage limits and keep requests low-volume.
+- For production scale, move from SQLite to Postgres by changing `DATABASE_URL`.
+- Replace sample `data/nyc_subway_entrances.csv` with a full NYC entrances dataset for better accuracy.

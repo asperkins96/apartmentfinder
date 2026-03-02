@@ -1,0 +1,2 @@
+[console_scripts]
+apartmentfinder = apartmentfinder.cli:app
